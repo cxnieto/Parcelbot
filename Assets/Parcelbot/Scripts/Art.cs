@@ -1,40 +1,58 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public static class Art
 {
-    static readonly Dictionary<string, Sprite> cache = new();
-    static Material additive;
+    static readonly Dictionary<string, Mesh> meshes = new();
+    static readonly Dictionary<string, Stack<GameObject>> pool = new();
+    static Transform shelf;
 
-    public static Sprite Get(string name, float pixelsPerUnit = 128f, float pivotY = 0.5f)
+    public static Material Palette => Resources.Load<Material>("Art/M_Palette");
+    public static Material Flat => Resources.Load<Material>("Art/M_Flat");
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void Clear()
     {
-        string key = $"{name}:{pixelsPerUnit}:{pivotY}";
-        if (cache.TryGetValue(key, out Sprite s)) return s;
-        var tex = Resources.Load<Texture2D>("Art/" + name);
-        s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, pivotY), pixelsPerUnit, 0, SpriteMeshType.FullRect);
-        s.name = name;
-        cache[key] = s;
-        return s;
+        meshes.Clear();
+        pool.Clear();
     }
 
-    public static Material Glow
+    public static Mesh Mesh(string name)
     {
-        get
+        if (meshes.TryGetValue(name, out var m) && m) return m;
+        var prefab = Resources.Load<GameObject>("Models/" + name);
+        return meshes[name] = prefab ? prefab.GetComponentInChildren<MeshFilter>().sharedMesh : null;
+    }
+
+    public static GameObject Get(string name, Transform parent)
+    {
+        GameObject go = null;
+        if (pool.TryGetValue(name, out var stack)) while (stack.Count > 0 && !go) go = stack.Pop();
+        if (!go)
         {
-            if (additive) return additive;
-            additive = new Material(Shader.Find("Sprites/Default")) { mainTexture = Resources.Load<Texture2D>("Art/soft") };
-            return additive;
+            go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.GetComponent<MeshFilter>().sharedMesh = Mesh(name);
+            go.GetComponent<MeshRenderer>().sharedMaterial = Palette;
         }
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = Vector3.zero;
+        go.transform.localRotation = Quaternion.identity;
+        go.transform.localScale = Vector3.one;
+        go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
+        go.SetActive(true);
+        return go;
     }
 
-    public static SpriteRenderer Place(string name, Transform parent, Sprite s, Vector3 local, int order)
+    public static void Free(GameObject go)
     {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = local;
-        var r = go.AddComponent<SpriteRenderer>();
-        r.sprite = s;
-        r.sortingOrder = order;
-        return r;
+        if (!go) return;
+        if (!shelf) shelf = new GameObject("Shelf").transform;
+        for (int i = go.transform.childCount - 1; i >= 0; i--) Free(go.transform.GetChild(i).gameObject);
+        go.SetActive(false);
+        go.transform.SetParent(shelf, false);
+        if (!go.GetComponent<MeshFilter>()) { Object.Destroy(go); return; }
+        if (!pool.TryGetValue(go.name, out var s)) pool[go.name] = s = new Stack<GameObject>();
+        s.Push(go);
     }
 }

@@ -1,20 +1,32 @@
 # Parcelbot
 
-Endless runner in Unity. A little delivery robot rolls across the city rooftops at night, hopping over chimneys, air conditioners and vents, ducking under patrol drones and grabbing loose parcels on the way.
+A runner about a small delivery robot working the night shift. Low resolution 3D, five districts, and clients who are hard to please.
 
-Tap jump for a short hop, hold it to jump higher. Ducking in the air drops you faster. The city speeds up the longer you keep rolling.
+It started as a dino runner clone I made for a class. The jump is still the same idea: tap for a hop, hold to go higher.
+
+## Modes
+
+- Shift: 30 deliveries. Three stars each: deliver, pick up enough parcels, and do what the client asked
+- Endless: one battery, the city changes every 500 m
+- Daily Route: same route, robot and rule for everyone, every day
+- Time Trial: a crash costs time, a slide wins some back
+
+Every district ends with a boss chase. Tips buy six robots, paint, decals and longer power ups. There are 30 trophies.
 
 ## Controls
 
-- Space, W, Up, left click or gamepad A: jump (hold for height)
-- S, Down, right click or gamepad B: duck
-- Esc: back to title (or quit from the title)
+- Space, W, Up or left click: jump, again in the air for a second jump
+- S, Down or right click: duck. On the ground it starts with a slide that breaks crates
+- Land on drones to bounce, jump into cables to ride them
+- Esc: pause
 
-Score is distance plus 25 per parcel.
+Gamepad works too.
 
 ## Running it
 
 Unity 6000.3.15f1 (URP). Open `Assets/Parcelbot/Scenes/Main.unity` and press Play.
-`Parcelbot > Build Scene` rebuilds the scene and `Parcelbot > Build Windows` makes a build. The tests check pacing and that every obstacle can be cleared.
+`Parcelbot > Build Scene` rebuilds the scene and `Parcelbot > Build Windows` makes a build.
 
-Christian Nieto
+The tests play every delivery with a small solver to check that it can be finished and that the client's order is possible.
+
+A game by Christian Xavier Nieto

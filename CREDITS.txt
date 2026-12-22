@@ -1,8 +1,5 @@
 PARCELBOT
-Design, programming and art: Christian Xavier Nieto
-
-Sprites, backgrounds and logo: drawn in code for this game
-Sound effects: synthesized in code
+A game by Christian Xavier Nieto
 
 Font
-Fredoka - The Fredoka Project Authors - SIL Open Font License 1.1
+Jersey 10 - The Soft Type Project Authors - SIL Open Font License 1.1

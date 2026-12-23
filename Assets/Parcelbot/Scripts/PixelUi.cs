@@ -154,6 +154,22 @@ public class PixelUi
         return b;
     }
 
+    /// A wide button with a picture, a name and a line below.
+    public Button Tile(Transform parent, string name, string icon, string note, float x, float y, float w, float h, UnityAction action, bool big = false)
+    {
+        var b = Button(parent, "", TL, x, y, w, h, action);
+        b.name = name;
+        var r = b.transform;
+        var pic = Icon(r, icon, new Vector2(0f, 0.5f), Vector2.zero, big ? 6 : 4);
+        float box = big ? 210f : 128f;
+        pic.rectTransform.pivot = C;
+        pic.rectTransform.anchoredPosition = new Vector2(box * 0.5f + 8f, 4f);
+        if (pic.rectTransform.sizeDelta.x > box) pic.rectTransform.sizeDelta *= 0.75f;
+        Label(r, name, big ? Big : Small, TL, box + 12f, big ? -10f : -14f, Ink);
+        Label(r, note, big ? Small : 42, TL, box + 14f, big ? -118f : -74f, Brown);
+        return b;
+    }
+
     public Button Hot(Image img, UnityAction action)
     {
         img.raycastTarget = true;

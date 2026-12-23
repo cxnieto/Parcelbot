@@ -144,7 +144,7 @@ public class Game : MonoBehaviour
                 idle.x += 4f * dt;
                 bot.Frame(idle, 4f, dt, true, false, false);
                 bot.Shield(0);
-                world.Frame(idle.x, 0f, 4f, dt, false, showroom ? 5.2f : 0.6f);
+                world.Frame(idle.x, 0f, 4f, dt, false, showroom ? 5.2f : -0.75f);
                 break;
 
             case State.Play:

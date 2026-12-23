@@ -110,11 +110,14 @@ public class Menu
             ("OPTIONS", "Sound, pixel size and comfort.", "", () => Go(OptionsCard)),
             ("QUIT", "The city will still be fragile tomorrow.", "", game.Quit),
         };
+        string[] icons = { "icon_goldparcel", "icon_rocket", "icon_double", "icon_slow", BotIds[P.bot].Insert(0, "icon_") };
         Button first = null;
         for (int i = 0; i < rows.Length; i++)
         {
             var r = rows[i];
-            var b = ui.Button(page, r.name, PixelUi.TL, 96f, -330f - i * 88f, 460f, 84f, () => r.go());
+            var b = i == 0 ? ui.Tile(page, r.name, icons[0], r.foot, 96f, -322f, 784f, 196f, () => r.go(), true)
+                : i < 5 ? ui.Tile(page, r.name, icons[i], r.foot, 96f + (i - 1) % 2 * 396f, -530f - (i - 1) / 2 * 148f, 388f, 140f, () => r.go())
+                : ui.Button(page, r.name, PixelUi.TL, 96f + (i - 5) * 264f, -832f, 256f, 92f, () => r.go(), PixelUi.Small);
             b.GetComponent<Press>().onLit = () => { title.text = r.name; text.text = r.text; foot.text = r.foot; };
             first ??= b;
         }

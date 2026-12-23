@@ -333,7 +333,7 @@ public class World : MonoBehaviour
         bossHurt = Mathf.MoveTowards(bossHurt, 0f, dt * 1.6f);
         bool flies = bossId is 0 or 4;
         float ground = course.slabs[course.SlabAt(x + 11f, 0)].y;
-        var want = new Vector3(x + 11.5f + Mathf.Sin(Time.time * 0.9f) * 1.4f, ground + (flies ? 5.4f : bossId == 3 ? 2.2f : 1.5f) + Mathf.Sin(Time.time * (flies ? 2.2f : 9f)) * (flies ? 0.5f : 0.08f), 4.5f);
+        var want = new Vector3(x + 11.5f + Mathf.Sin(Time.time * 0.9f) * 1.4f, ground + (flies ? 4.6f : bossId == 3 ? 2.2f : 1.5f) + Mathf.Sin(Time.time * (flies ? 2.2f : 9f)) * (flies ? 0.5f : 0.08f), 4.5f);
         if (down) want += new Vector3(6f, -14f, 0f);
         bossAt = new Vector3(Mathf.Lerp(bossAt.x, want.x, 1f - Mathf.Exp(-dt * (down ? 1.2f : 9f))), Mathf.Lerp(bossAt.y, want.y, 1f - Mathf.Exp(-dt * (down ? 1.4f : 3f))), want.z);
         boss.localPosition = bossAt + (Vector3)(Random.insideUnitCircle * bossHurt * 0.35f);

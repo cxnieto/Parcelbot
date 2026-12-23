@@ -2,7 +2,7 @@
 
 A runner about a small delivery robot working the night shift. Low resolution 3D, five districts, and clients who are hard to please.
 
-![Rooftops](Docs/rooftops.jpg)
+![Old Pincher](Docs/crab.jpg)
 
 It started as a dino runner clone I made for a class. The jump is still the same idea: tap for a hop, hold to go higher.
 
@@ -17,7 +17,7 @@ Every district ends with a boss chase. Tips buy six robots, paint, decals and lo
 
 | | |
 |---|---|
-| ![Menu](Docs/menu.jpg) | ![The docks](Docs/docks.jpg) |
+| ![Menu](Docs/menu.jpg) | ![Rooftops](Docs/rooftops.jpg) |
 | ![Pigeon King](Docs/pigeon-king.jpg) | ![The Cuckoo](Docs/cuckoo.jpg) |
 
 ## Controls

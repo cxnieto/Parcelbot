@@ -2,6 +2,8 @@
 
 A runner about a small delivery robot working the night shift. Low resolution 3D, five districts, and clients who are hard to please.
 
+[**Download for Windows**](https://github.com/cxnieto/Parcelbot/releases/latest): unzip it and open the game, there is nothing to install.
+
 ![Old Pincher](Docs/crab.jpg)
 
 It started as a dino runner clone I made for a class. The jump is still the same idea: tap for a hop, hold to go higher.

@@ -30,7 +30,7 @@ public class PixelUi
     public PixelUi(string name, int order)
     {
         if (!Object.FindAnyObjectByType<EventSystem>())
-            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule)).GetComponent<InputSystemUIInputModule>().deselectOnBackgroundClick = false;
         var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var canvas = go.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -185,6 +185,15 @@ public class PixelUi
     {
         Icon(parent, "icon_tip", TR, new Vector2(-250f, -30f));
         return Label(parent, "", Mid, TR, -60f, -34f, Amber, TextAnchor.UpperLeft, 180f, true);
+    }
+
+    /// Brings a page in, and gives the focus to what was selected once it is there.
+    public static void Enter(RectTransform page, float seconds = 0.16f)
+    {
+        var e = page.gameObject.AddComponent<PageIn>();
+        e.seconds = seconds;
+        e.focus = EventSystem.current.currentSelectedGameObject;
+        EventSystem.current.SetSelectedGameObject(null);
     }
 
     public static void Clear(Transform t)

@@ -27,7 +27,7 @@ Every district ends with a boss chase. Tips buy six robots, paint, decals and lo
 - Space, W, Up or left click: jump, again in the air for a second jump
 - S, Down or right click: duck. On the ground it starts with a slide that breaks crates
 - Land on drones to bounce, jump into cables to ride them
-- Esc: pause
+- Esc: pause. The options are there too, and you get a count of three before rolling again
 
 Gamepad works too.
 

@@ -162,18 +162,22 @@ public class Hud
 
     public static string Clock(float t) => t <= 0f ? "--:--.-" : $"{(int)(t / 60f):00}:{t % 60f:00.0}";
 
-    public void Pause(bool on, System.Action resume, System.Action retry, System.Action quit)
+    public void Pause(bool on, System.Action resume, System.Action retry, System.Action options, System.Action quit)
     {
         PixelUi.Clear(pause);
+        play.gameObject.SetActive(true);
         pause.gameObject.SetActive(on);
         if (!on) return;
         ui.Shade(pause, 0.6f);
-        var card = ui.Box(pause, "kraft", PixelUi.C, 0f, 0f, 640f, 560f).transform;
+        var page = ui.Group(pause, "Page");
+        var card = ui.Box(page, "kraft", PixelUi.C, 0f, 0f, 640f, 680f).transform;
         ui.Tape(card, "ON A BREAK", PixelUi.TC, 0f, 40f);
         var first = ui.Button(card, "RESUME", PixelUi.TC, 0f, -110f, 500f, 104f, () => resume());
         ui.Button(card, "RETRY", PixelUi.TC, 0f, -240f, 500f, 104f, () => retry());
-        ui.Button(card, "CLOCK OUT", PixelUi.TC, 0f, -370f, 500f, 104f, () => quit());
+        ui.Button(card, "OPTIONS", PixelUi.TC, 0f, -370f, 500f, 104f, () => options());
+        ui.Button(card, "CLOCK OUT", PixelUi.TC, 0f, -500f, 500f, 104f, () => quit());
         EventSystem.current.SetSelectedGameObject(first.gameObject);
+        PixelUi.Enter(page);
     }
 
     public void Results(Run r, Shift s, RunReport o, int trial, System.Action next, System.Action retry, System.Action quit)
@@ -183,8 +187,9 @@ public class Hud
         stars.Clear();
         over.gameObject.SetActive(true);
         ui.Shade(over, 0.45f);
+        var page = ui.Group(over, "Page");
         bool graded = r.setup.mode is Mode.Shift or Mode.Trial;
-        var card = ui.Box(over, "kraft", PixelUi.C, 0f, 0f, 920f, 920f).transform;
+        var card = ui.Box(page, "kraft", PixelUi.C, 0f, 0f, 920f, 920f).transform;
         string title = r.setup.mode switch
         {
             Mode.Shift => r.finished ? s.Id == 29 ? "NIGHT SHIFT OVER" : s.Boss ? "SHOOK IT OFF" : "DELIVERED" : s.Boss && r.over && r.batteries > 0 ? "IT GOT AWAY" : "DAMAGED",
@@ -226,6 +231,7 @@ public class Hud
         if (more) a1 = ui.Button(card, "NEXT", PixelUi.BC, 0f, 60f, w, 104f, () => next());
         ui.Button(card, "BACK", PixelUi.BR, -60f, 60f, w, 104f, () => quit());
         EventSystem.current.SetSelectedGameObject(a1.gameObject);
+        PixelUi.Enter(page, 0.35f);
         foreach (var t in o.trophies) toasts.Enqueue(t);
     }
 

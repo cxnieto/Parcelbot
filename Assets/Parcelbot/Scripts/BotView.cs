@@ -56,7 +56,7 @@ public class BotView : MonoBehaviour
 
     public void Frame(in Body b, float speed, float dt, bool alive, bool blink, bool rocket)
     {
-        transform.position = new Vector3(b.x, b.y, 0f);
+        transform.position = new Vector3(World.Snap(b.x), b.y, 0f);
         squash = Mathf.MoveTowards(squash, 0f, dt * 2.4f);
         float duck = b.ducking ? 0.56f : 1f, sy = duck * (1f - squash * 0.35f), sx = (b.ducking ? 1.14f : 1f) * (1f + squash * 0.2f);
         if (bot == 1 && b.grounded && !b.ducking) sy *= 0.93f + Mathf.Abs(Mathf.Sin(b.x * 1.6f)) * 0.14f;

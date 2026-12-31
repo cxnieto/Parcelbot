@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 public class Game : MonoBehaviour
 {
-    const float Dt = 1f / 120f;
+    const float Dt = 1f / 120f, Beat = 0.45f;
     static readonly string[] Songs = { "rooftops", "market", "docks", "glass", "clock" };
 
     enum State { Menu, Play, Paused, Falling, Over }
@@ -20,15 +20,16 @@ public class Game : MonoBehaviour
     Action again;
     Course stage;
     Body idle;
-    int trial, stageDistrict = -2, bestBefore;
-    float debt, overTime, rumble;
-    bool showroom;
+    int trial, day, stageDistrict = -2, bestBefore;
+    float debt, overTime, rumble, humming, freeze, ready, lastX, lastY;
+    bool showroom, mute, away;
+    Pad kept;
 
     static Profile P => Save.Data;
 
     void Start()
     {
-        Application.targetFrameRate = 120;
+        InputSystem.onDeviceChange += Unplugged;
         world = gameObject.AddComponent<World>();
         world.Init(Camera.main);
         bot = new GameObject("Bot").AddComponent<BotView>();
@@ -36,6 +37,13 @@ public class Game : MonoBehaviour
         menu = new Menu(this);
         menu.Home();
     }
+
+    void Unplugged(InputDevice d, InputDeviceChange c)
+    {
+        if (d is Gamepad && c is InputDeviceChange.Disconnected or InputDeviceChange.Removed) away = true;
+    }
+
+    void OnApplicationFocus(bool on) { if (!on) away = true; }
 
     public void Attract(int district)
     {
@@ -54,6 +62,7 @@ public class Game : MonoBehaviour
 
     public void Showcase(int b)
     {
+        if (state == State.Paused) return;
         showroom = b >= 0;
         bot.transform.localScale = Vector3.one * (showroom ? 1.7f : 1f);
         Dress(showroom ? b : P.bot);
@@ -82,12 +91,14 @@ public class Game : MonoBehaviour
         Sound.Music(Songs[0]);
     }
 
-    public void StartDaily(DailySpec d)
+    /// The route belongs to the night it was handed out, even if midnight passes on the way.
+    public void StartDaily(DailySpec d, int night)
     {
         shift = null;
-        again = () => StartDaily(d);
+        day = night;
+        again = () => StartDaily(d, night);
         Dress(d.bot);
-        bestBefore = P.dailyKey == Save.Today ? P.dailyBest : 0;
+        bestBefore = P.dailyKey == night ? P.dailyBest : 0;
         Launch(Catalog.ForDaily(d));
         hud.Banner("DAILY ROUTE", d.Twist, 2f);
         Sound.Music(Songs[d.district]);
@@ -110,23 +121,32 @@ public class Game : MonoBehaviour
         showroom = false;
         bot.transform.localScale = Vector3.one;
         run = new Run(setup);
-        debt = overTime = 0f;
+        debt = overTime = freeze = ready = 0f;
+        (lastX, lastY) = (run.body.x, run.body.y);
+        kept = default;
+        mute = true;
         stageDistrict = -2;
         state = State.Play;
         world.Load(run.course, run.gone, boss);
         hud.Begin(run, shift, bestBefore);
     }
 
-    static Pad Read()
+    // a tap that starts and ends between two frames still counts
+    static bool Down(UnityEngine.InputSystem.Controls.ButtonControl b) => b.isPressed || b.wasPressedThisFrame;
+
+    Pad Read()
     {
         var k = Keyboard.current;
         var m = Mouse.current;
         var g = Gamepad.current;
-        return new Pad
+        var p = new Pad
         {
-            jump = (k != null && (k.spaceKey.isPressed || k.wKey.isPressed || k.upArrowKey.isPressed)) || (m != null && m.leftButton.isPressed) || (g != null && g.buttonSouth.isPressed),
-            duck = (k != null && (k.sKey.isPressed || k.downArrowKey.isPressed)) || (m != null && m.rightButton.isPressed) || (g != null && (g.buttonEast.isPressed || g.leftStick.down.isPressed || g.dpad.down.isPressed)),
+            jump = (k != null && (Down(k.spaceKey) || Down(k.wKey) || Down(k.upArrowKey))) || (m != null && Down(m.leftButton)) || (g != null && Down(g.buttonSouth)),
+            duck = (k != null && (Down(k.sKey) || Down(k.downArrowKey))) || (m != null && Down(m.rightButton)) || (g != null && (Down(g.buttonEast) || Down(g.leftStick.down) || Down(g.dpad.down))),
         };
+        // the press that chose GO or RESUME is not a jump
+        mute &= p.jump || p.duck;
+        return mute ? default : p;
     }
 
     void Update()
@@ -136,6 +156,10 @@ public class Game : MonoBehaviour
         var g = Gamepad.current;
         bool esc = (k != null && k.escapeKey.wasPressedThisFrame) || (g != null && g.startButton.wasPressedThisFrame);
         bool east = g != null && g.buttonEast.wasPressedThisFrame;
+
+        bool left = away;
+        away = false;
+        Sound.Quiet(state == State.Paused);
 
         switch (state)
         {
@@ -148,12 +172,15 @@ public class Game : MonoBehaviour
                 break;
 
             case State.Play:
-                if (esc) { Pause(true); break; }
-                Play(dt);
+                if (esc || left) { Pause(true); break; }
+                if (ready > 0f) Ready(dt);
+                else Play(dt);
                 break;
 
             case State.Paused:
-                if (esc) Pause(false);
+                if (!esc && !east) break;
+                if (menu.Open) menu.Back();
+                else Pause(false);
                 break;
 
             case State.Falling:
@@ -168,7 +195,7 @@ public class Game : MonoBehaviour
         hud.Frame(dt);
 
         rumble = Mathf.MoveTowards(rumble, 0f, dt * 2f);
-        if (g != null && Options.Rumble) g.SetMotorSpeeds(rumble * 0.6f, rumble);
+        Hum(Options.Rumble && state != State.Paused ? rumble : 0f);
 #if UNITY_EDITOR
         if (k != null && state == State.Play) Cheat(k);
         if (k != null && state is State.Menu or State.Over)
@@ -213,13 +240,36 @@ public class Game : MonoBehaviour
     }
 #endif
 
+    void Hum(float force)
+    {
+        if (force == humming) return;
+        humming = force;
+        Gamepad.current?.SetMotorSpeeds(force * 0.6f, force);
+    }
+
+    /// Three beats after a pause before the robot rolls again.
+    void Ready(float dt)
+    {
+        ready -= dt;
+        Read();
+        hud.Banner(Mathf.CeilToInt(Mathf.Max(0.01f, ready) / Beat).ToString(), "", 0.1f);
+        Scenery(0f, false);
+    }
+
     void Play(float dt)
     {
-        debt += dt;
+        // what is pressed during a blow, or between two ticks, waits for the next tick
         var pad = Read();
+        pad.jump |= kept.jump;
+        pad.duck |= kept.duck;
+        kept = pad;
+        freeze -= dt;
+        if (freeze <= 0f) debt += dt;
         while (debt >= Dt && !run.over)
         {
             debt -= Dt;
+            kept = default;
+            (lastX, lastY) = (run.body.x, run.body.y);
 #if UNITY_EDITOR
             run.Tick(Autopilot(pad), Dt);
 #else
@@ -236,9 +286,17 @@ public class Game : MonoBehaviour
     void Scenery(float dt, bool ended)
     {
         bool won = ended && run.finished, lost = ended && !run.finished && run.setup.mode != Mode.Trial;
-        bot.Frame(run.body, lost ? 0f : won ? run.BaseSpeed * Mathf.Clamp01(1.1f - overTime) : run.Speed, dt, !lost, run.safe > 0f && !run.On(Power.Rocket) && !ended, run.On(Power.Rocket));
+        // the screen shows the point between the last two ticks, so nothing trembles at any refresh rate
+        var body = run.body;
+        if (!ended)
+        {
+            float k = Mathf.Clamp01(debt / Dt);
+            body.x = Mathf.Lerp(lastX, body.x, k);
+            if (Mathf.Abs(body.y - lastY) < 1f) body.y = Mathf.Lerp(lastY, body.y, k);
+        }
+        bot.Frame(body, lost ? 0f : won ? run.BaseSpeed * Mathf.Clamp01(1.1f - overTime) : run.Speed, dt, !lost, run.safe > 0f && !run.On(Power.Rocket) && !ended, run.On(Power.Rocket));
         bot.Shield(ended ? 0 : run.shields);
-        world.Frame(run.body.x, run.body.y, run.Speed, dt, won && run.setup.cellsNeeded > 0);
+        world.Frame(body.x, body.y, run.Speed, dt, won && run.setup.cellsNeeded > 0);
         if (!ended && run.On(Power.Rocket)) world.Burst(bot.transform.position + new Vector3(-0.7f, 0.5f, 0f), PixelUi.Orange, 1, 1.5f, 0.24f);
         if (!ended && run.body.Sliding) world.Burst(bot.transform.position, PixelUi.Cream, 1, 1.4f, 0.12f);
     }
@@ -263,7 +321,7 @@ public class Game : MonoBehaviour
         Scenery(dt, true);
         if (overTime < (run.finished ? 1.3f : 1f)) return;
         state = State.Over;
-        var report = P.Finish(run, shift, trial, Save.Today);
+        var report = P.Finish(run, shift, trial, run.setup.mode == Mode.Daily ? day : Save.Today);
         Save.Write();
         Action next = null;
         if (shift != null && run.finished && shift.Id < 29) next = () => { hud.Hide(); menu.Shifts((shift.Id + 1) / 6); };
@@ -280,8 +338,13 @@ public class Game : MonoBehaviour
     void Pause(bool on)
     {
         state = on ? State.Paused : State.Play;
-        hud.Pause(on, () => Pause(false), () => again(), Leave);
+        ready = on ? 0f : Beat * 3f;
+        mute = true;
+        kept = default;
+        hud.Pause(on, () => Pause(false), () => again(), () => { hud.Hide(); menu.Settings(() => Pause(true)); }, Leave);
     }
+
+    void Buzz(float force) => rumble = Mathf.Max(rumble, force);
 
     void Cues()
     {
@@ -295,15 +358,15 @@ public class Game : MonoBehaviour
                 case Cue.Jump: bot.Kick(-0.6f); world.Burst(feet, PixelUi.Cream, 4, 2f, 0.12f); break;
                 case Cue.AirJump: bot.Kick(-0.6f); world.Burst(feet, PixelUi.Mint, 8, 2.6f); break;
                 case Cue.Land: bot.Kick(1f); world.Burst(feet, PixelUi.Cream, 5, 2f, 0.12f); break;
-                case Cue.Bounce: bot.Kick(1f); world.Burst(at, PixelUi.Orange, 14, 5f); world.Shake(0.25f); break;
+                case Cue.Bounce: bot.Kick(1f); world.Burst(at, PixelUi.Orange, 14, 5f); world.Shake(0.25f); Buzz(0.3f); break;
                 case Cue.Tip: world.Burst(at, PixelUi.Lemon, 4, 2.4f, 0.12f); break;
                 case Cue.Parcel: world.Burst(at, PixelUi.Hex("E0AE6E"), 9, 3.4f); break;
                 case Cue.Gold: world.Burst(at, PixelUi.Amber, 26, 6f); hud.Banner("GOLD PARCEL", "+25 tips", 1.4f); break;
                 case Cue.Power: world.Burst(at, PixelUi.Mint, 16, 4.5f); break;
-                case Cue.Break: world.Burst(at + Vector3.up * 0.4f, PixelUi.Hex("C98F54"), 18, 6f, 0.22f); world.Shake(0.2f); break;
-                case Cue.Shield: world.Burst(at, PixelUi.Hex("7FC4E8"), 20, 5f); world.Shake(0.4f); rumble = 0.5f; break;
-                case Cue.Cell: world.Burst(at, PixelUi.Mint, 16, 5f); world.Burst(world.BossPoint, PixelUi.Lemon, 24, 7f, 0.26f); world.HurtBoss(); world.Shake(0.35f); break;
-                case Cue.Hit: case Cue.Fall: world.Burst(feet + Vector3.up * 0.6f, PixelUi.Red, 16, 5f, 0.2f); world.Shake(0.7f); rumble = 0.9f; break;
+                case Cue.Break: world.Burst(at + Vector3.up * 0.4f, PixelUi.Hex("C98F54"), 18, 6f, 0.22f); world.Shake(0.2f); Buzz(0.4f); freeze = 0.03f; break;
+                case Cue.Shield: world.Burst(at, PixelUi.Hex("7FC4E8"), 20, 5f); world.Shake(0.4f); Buzz(0.5f); freeze = 0.05f; break;
+                case Cue.Cell: world.Burst(at, PixelUi.Mint, 16, 5f); world.Burst(world.BossPoint, PixelUi.Lemon, 24, 7f, 0.26f); world.HurtBoss(); world.Shake(0.35f); Buzz(0.6f); freeze = 0.05f; break;
+                case Cue.Hit: case Cue.Fall: world.Burst(feet + Vector3.up * 0.6f, PixelUi.Red, 16, 5f, 0.2f); world.Shake(0.7f); Buzz(0.9f); freeze = 0.08f; break;
                 case Cue.Finish: for (int c = 0; c < 4; c++) world.Burst(feet + new Vector3(3f + c, 3f, 0f), new[] { PixelUi.Red, PixelUi.Mint, PixelUi.Lemon, PixelUi.Orange }[c], 14, 7f, 0.2f); break;
                 case Cue.Dead: run.body.vy = 9f; world.Shake(1f); rumble = 1f; break;
                 case Cue.District: hud.Banner(Catalog.Districts[run.district], $"{run.Meters:0} m", 2.2f); Sound.Music(Songs[run.district]); break;
@@ -312,7 +375,11 @@ public class Game : MonoBehaviour
         run.cues.Clear();
     }
 
-    void OnDisable() => Gamepad.current?.SetMotorSpeeds(0f, 0f);
+    void OnDisable()
+    {
+        InputSystem.onDeviceChange -= Unplugged;
+        Gamepad.current?.SetMotorSpeeds(0f, 0f);
+    }
 
     public void Quit()
     {

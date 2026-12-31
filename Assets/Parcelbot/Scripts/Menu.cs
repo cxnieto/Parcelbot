@@ -14,7 +14,7 @@ public class Menu
     readonly Stack<Action> back = new();
     RectTransform page;
     Text tips;
-    Action here;
+    Action here, leave;
     int shelfBot;
     float resetTime;
     string focus;
@@ -30,8 +30,18 @@ public class Menu
     public bool Open => ui.Root.gameObject.activeSelf;
     public void Close() => ui.Root.gameObject.SetActive(false);
 
+    /// The options over a paused run. Closing them calls done.
+    public void Settings(Action done)
+    {
+        back.Clear();
+        leave = done;
+        ui.Root.gameObject.SetActive(true);
+        Go(OptionsCard, false);
+    }
+
     public void Home()
     {
+        leave = null;
         back.Clear();
         ui.Root.gameObject.SetActive(true);
         Go(Main, false);
@@ -39,6 +49,7 @@ public class Menu
 
     public void Shifts(int district)
     {
+        leave = null;
         back.Clear();
         ui.Root.gameObject.SetActive(true);
         back.Push(Main);
@@ -51,6 +62,7 @@ public class Menu
         here = screen;
         focus = null;
         screen();
+        PixelUi.Enter(page);
     }
 
     void Again()
@@ -61,17 +73,20 @@ public class Menu
 
     public void Back()
     {
-        if (back.Count == 0) return;
+        if (back.Count == 0 && leave == null) return;
         Sound.Click();
-        Go(back.Pop(), false);
+        if (back.Count > 0) { Go(back.Pop(), false); return; }
+        Close();
+        leave();
     }
 
     void Page(string title, bool teal = false, float dim = 0.55f)
     {
         game.Showcase(-1);
         PixelUi.Clear(ui.Root);
+        var behind = ui.Group(ui.Root, "Behind");
         page = ui.Group(ui.Root, "Page");
-        if (dim > 0f) ui.Shade(page, dim);
+        if (dim > 0f) ui.Shade(behind, dim);
         if (title != null) ui.Tape(page, title, PixelUi.TL, 80f, -50f, teal);
         tips = ui.Tips(page);
         tips.text = P.tips.ToString("N0");
@@ -187,6 +202,7 @@ public class Menu
 
     void DailyCard()
     {
+        int day = Save.Today;
         var d = Catalog.Daily(DateTime.Now);
         Page(null);
         game.Attract(d.district);
@@ -197,7 +213,7 @@ public class Menu
         ui.Icon(label, "icon_" + BotIds[d.bot], PixelUi.TR, new Vector2(-40f, -100f), 5);
         var rows = new[] { "Robot: " + Catalog.Bots[d.bot].name, "Starts at: " + Catalog.Districts[d.district], "Tonight: " + d.Twist, $"Best today: {(P.dailyKey == Save.Today ? P.dailyBest : 0):00000}", P.lastDaily == Save.Today ? "Bonus collected" : "First run pays 100 tips" };
         for (int i = 0; i < rows.Length; i++) ui.Label(label, rows[i], PixelUi.Small, PixelUi.TL, 40f, -120f - i * 74f, i == 4 ? PixelUi.Brown : PixelUi.Ink);
-        var go = ui.Button(card, "GO", PixelUi.BL, 60f, 50f, 420f, 108f, () => game.StartDaily(d));
+        var go = ui.Button(card, "GO", PixelUi.BL, 60f, 50f, 420f, 108f, () => game.StartDaily(d, day));
         ui.Button(card, "BACK", PixelUi.BR, -60f, 50f, 420f, 108f, Back);
         Focus(go);
     }
@@ -339,21 +355,23 @@ public class Menu
         ui.Tape(card, "OPTIONS", PixelUi.TL, 60f, 40f, true);
         static float Step(float v) => v >= 0.99f ? 0f : Mathf.Min(1f, v + 0.2f);
         bool armed = Time.unscaledTime < resetTime;
-        var rows = new (string id, string text, Action act)[]
+        var rows = new List<(string id, string text, Action act)>
         {
             ("music", $"MUSIC  {Options.Music * 100f:0}%", () => { Options.Music = Step(Options.Music); Sound.Refresh(); }),
             ("sfx", $"EFFECTS  {Options.Sfx * 100f:0}%", () => { Options.Sfx = Step(Options.Sfx); Sound.Refresh(); }),
             ("pixel", "PIXELS  " + new[] { "HUGE", "BIG", "MEDIUM", "FINE" }[Options.Pixel], () => { Options.Pixel = (Options.Pixel + 1) % 4; World.Pixelate(); }),
             ("shake", "CAMERA SHAKE  " + (Options.Shake ? "ON" : "OFF"), () => Options.Shake = !Options.Shake),
             ("rumble", "RUMBLE  " + (Options.Rumble ? "ON" : "OFF"), () => Options.Rumble = !Options.Rumble),
-            ("screen", "FULL SCREEN  " + (Screen.fullScreen ? "ON" : "OFF"), () => Screen.fullScreen = !Screen.fullScreen),
-            ("reset", armed ? "PRESS AGAIN TO ERASE" : "RESET PROGRESS", () => { if (armed) { Save.Reset(); resetTime = 0f; } else resetTime = Time.unscaledTime + 4f; }),
+            ("screen", "FULL SCREEN  " + (Options.Full ? "ON" : "OFF"), () => Options.Full = !Options.Full),
+            ("sync", "VERTICAL SYNC  " + (Options.Sync ? "ON" : "OFF"), () => Options.Sync = !Options.Sync),
         };
+        if (leave == null)
+            rows.Add(("reset", armed ? "PRESS AGAIN TO ERASE" : "RESET PROGRESS", () => { if (armed) { Save.Reset(); resetTime = 0f; } else resetTime = Time.unscaledTime + 4f; }));
         Button first = null;
-        for (int i = 0; i < rows.Length; i++)
+        for (int i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
-            var b = ui.Button(card, r.text, PixelUi.TC, 0f, -84f - i * 102f, 740f, 92f, () => { r.act(); Again(); });
+            var b = ui.Button(card, r.text, PixelUi.TC, 0f, -80f - i * 91f, 740f, 86f, () => { r.act(); PlayerPrefs.Save(); Again(); });
             b.name = r.id;
             first ??= b;
         }

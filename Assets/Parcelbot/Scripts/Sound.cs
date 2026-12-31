@@ -5,7 +5,10 @@ public class Sound : MonoBehaviour
 {
     const int Rate = 44100;
     static Sound instance;
-    AudioSource sfx, music;
+    readonly AudioSource[] voices = new AudioSource[8];
+    AudioSource music, last;
+    int voice;
+    bool low;
     AudioClip[] clips;
     string playing;
 
@@ -25,10 +28,11 @@ public class Sound : MonoBehaviour
 
     void Init()
     {
-        sfx = gameObject.AddComponent<AudioSource>();
+        for (int i = 0; i < voices.Length; i++) voices[i] = gameObject.AddComponent<AudioSource>();
         music = gameObject.AddComponent<AudioSource>();
-        music.loop = true;
-        music.ignoreListenerVolume = true;
+        last = gameObject.AddComponent<AudioSource>();
+        music.loop = last.loop = true;
+        music.ignoreListenerVolume = last.ignoreListenerVolume = true;
         var r = new System.Random(4);
         float N() => (float)r.NextDouble() * 2f - 1f;
         float Sq(float t, float f) => t * f % 1f < 0.5f ? 1f : -1f;
@@ -60,6 +64,18 @@ public class Sound : MonoBehaviour
         Set(Fx.Grab, 0.25f, (t, k) => Sin(t, 1500f + Sin(t, 40f) * 200f) * (1f - k) * 0.14f);
     }
 
+    /// One song goes out while the next comes in, and the music steps back while the game is paused.
+    void Update()
+    {
+        float d = Time.unscaledDeltaTime;
+        music.volume = Mathf.MoveTowards(music.volume, Options.Music * (low ? 0.4f : 1f), d * 0.9f);
+        if (!last.isPlaying) return;
+        last.volume = Mathf.MoveTowards(last.volume, 0f, d * 0.8f);
+        if (last.volume <= 0f) last.Stop();
+    }
+
+    public static void Quiet(bool on) => I.low = on;
+
     static AudioClip Make(string name, float seconds, Func<float, float, float> f)
     {
         int n = Mathf.CeilToInt(seconds * Rate);
@@ -72,8 +88,10 @@ public class Sound : MonoBehaviour
 
     static void Play(Fx f, float pitch = 1f)
     {
-        I.sfx.pitch = pitch;
-        I.sfx.PlayOneShot(I.clips[(int)f]);
+        var s = I;
+        var v = s.voices[s.voice = (s.voice + 1) % s.voices.Length];
+        v.pitch = f is Fx.Jump or Fx.Land or Fx.Slide or Fx.Break or Fx.Hit ? UnityEngine.Random.Range(0.94f, 1.06f) : pitch;
+        v.PlayOneShot(s.clips[(int)f]);
     }
 
     public static void Click() => Play(Fx.Click);
@@ -105,16 +123,13 @@ public class Sound : MonoBehaviour
     public static void Music(string name)
     {
         var s = I;
-        s.music.volume = Options.Music;
         if (s.playing == name) return;
+        if (s.playing != null) (s.music, s.last) = (s.last, s.music);
         s.playing = name;
+        s.music.volume = 0f;
         s.music.clip = Resources.Load<AudioClip>("Music/" + name);
         if (s.music.clip) s.music.Play();
     }
 
-    public static void Refresh()
-    {
-        AudioListener.volume = Options.Sfx;
-        I.music.volume = Options.Music;
-    }
+    public static void Refresh() => AudioListener.volume = Options.Sfx;
 }

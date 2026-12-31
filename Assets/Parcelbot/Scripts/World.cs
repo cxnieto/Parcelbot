@@ -6,6 +6,7 @@ using UnityEngine.Rendering.Universal;
 public class World : MonoBehaviour
 {
     const float Tile = 4f, Behind = 16f, Ahead = 26f, Distance = 28f, Fov = 20.1f, Post = 2.6f;
+    static readonly string[] Turns = { "", "b", "c" };
     static readonly string[] Powers = { "Magnet", "Shield", "Rocket", "Double", "Slow" };
 
     static readonly Color[,] Skies =
@@ -27,10 +28,12 @@ public class World : MonoBehaviour
     Material sky;
     ParticleSystem sparks;
     Transform boss, mailbox;
+    SpriteRenderer moon;
+    readonly SpriteRenderer[] clouds = new SpriteRenderer[7];
     Course course;
     HashSet<int> gone;
     float camY, shake, mood = -1f, bossHurt;
-    int bossId = -1;
+    int bossId = -1, tall;
     Vector3 bossAt;
 
     public void Init(Camera c)
@@ -43,9 +46,10 @@ public class World : MonoBehaviour
         RenderSettings.skybox = sky;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogStartDistance = 31f;
-        RenderSettings.fogEndDistance = 74f;
+        RenderSettings.fogStartDistance = 27f;
+        RenderSettings.fogEndDistance = 80f;
         BuildSparks();
+        BuildSky();
         Pixelate();
     }
 
@@ -54,6 +58,46 @@ public class World : MonoBehaviour
         if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset rp) return;
         rp.upscalingFilter = UpscalingFilterSelection.Point;
         rp.renderScale = Mathf.Clamp(Options.Heights[Options.Pixel] / (float)Mathf.Max(1, Screen.height), 0.1f, 1f);
+    }
+
+    /// The side of a screen pixel, in metres, where the robot rolls.
+    static float Pixel => 2f * Distance * Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad) / Options.Heights[Options.Pixel];
+
+    /// The camera and the robot move on the same grid, or the robot trembles by a pixel.
+    public static float Snap(float x) => Mathf.Round(x / Pixel) * Pixel;
+
+    void BuildSky()
+    {
+        SpriteRenderer Put(string name, int order)
+        {
+            var r = new GameObject(name).AddComponent<SpriteRenderer>();
+            r.transform.SetParent(cam.transform, false);
+            (r.sprite, r.sortingOrder) = (PixelUi.Sprite(name), order);
+            return r;
+        }
+        moon = Put("moon", -20);
+        for (int i = 0; i < clouds.Length; i++) clouds[i] = Put("cloud" + i % 3, -19 + i % 3);
+    }
+
+    /// Moon and clouds are pictures far behind the city: one pixel of theirs is one pixel of the screen.
+    void Sky(float x)
+    {
+        const float far = 115f;
+        float px = Pixel * far / Distance;
+        int h = Options.Heights[Options.Pixel], w = h * Screen.width / Mathf.Max(1, Screen.height), size = Mathf.Max(1, h / 270);
+        void At(SpriteRenderer r, float across, float up)
+        {
+            var s = r.sprite.rect.size;
+            r.transform.localPosition = new Vector3((Mathf.Round(across) + s.x % 2f * 0.5f) * px, (Mathf.Round(up) + s.y % 2f * 0.5f) * px, far);
+            r.transform.localScale = Vector3.one * (r.sprite.pixelsPerUnit * px * size);
+        }
+        At(moon, w * 0.27f, h * 0.27f);
+        float span = w + 180f * size;
+        for (int i = 0; i < clouds.Length; i++)
+        {
+            float near = 0.6f + i % 3 * 0.35f;
+            At(clouds[i], Mathf.Repeat(i * span / clouds.Length - (x * 1.6f + Time.time * 2f) * near * size, span) - span * 0.5f, h * (0.1f + i * 5 % 7 * 0.055f));
+        }
     }
 
     void BuildSparks()
@@ -128,6 +172,7 @@ public class World : MonoBehaviour
 
     public void Frame(float x, float y, float speed, float dt, bool bossDown = false, float lead = 6.4f)
     {
+        if (tall != Screen.height) { tall = Screen.height; Pixelate(); }
         int slab = course.SlabAt(x, 0);
         Tiles(x);
         Items(x, speed);
@@ -139,11 +184,12 @@ public class World : MonoBehaviour
         float want = Mathf.Max(ground, y - 2.2f);
         camY = Mathf.Lerp(camY, want, 1f - Mathf.Exp(-dt * 4f));
         shake = Mathf.MoveTowards(shake, 0f, dt * 1.6f);
-        float px = 2f * Distance * Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad) / Options.Heights[Options.Pixel];
+        float px = Pixel;
         var jolt = Random.insideUnitCircle * shake * 0.35f;
         cam.transform.SetPositionAndRotation(
-            new Vector3(Mathf.Round((x + lead + jolt.x) / px) * px, Mathf.Round((camY + 4.7f + jolt.y) / px) * px, -Distance),
+            new Vector3(Snap(x) + Mathf.Round((lead + jolt.x) / px) * px, Mathf.Round((camY + 4.7f + jolt.y) / px) * px, -Distance),
             Quaternion.Euler(4.9f, 0f, 0f));
+        Sky(x);
     }
 
     void Mood(int district, float dt)
@@ -155,6 +201,10 @@ public class World : MonoBehaviour
         Fade("_Mid", 1);
         Fade("_Low", 2);
         sky.SetFloat("_Stars", Mathf.Lerp(sky.GetFloat("_Stars"), district == 3 ? 0f : 1f, k));
+        var tint = Color.Lerp(Skies[district, 1], Skies[district, 2], 0.45f);
+        tint.a = 0.75f;
+        foreach (var c in clouds) c.color = Color.Lerp(c.color, tint, k);
+        moon.color = Color.Lerp(moon.color, district == 3 ? new Color(1f, 1f, 1f, 0.45f) : Color.white, k);
         RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, Skies[district, 3], k);
         RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight, Color.Lerp(Skies[district, 1], Color.white, 0.45f) * 0.72f, k);
     }
@@ -173,22 +223,22 @@ public class World : MonoBehaviour
             {
                 long key = ((long)s << 24) | (uint)k;
                 if (tiles.ContainsKey(key)) continue;
-                var go = Art.Get("Ground" + slab.district, transform);
+                var go = Art.Get("Ground" + slab.district + Turns[(k * 5 + s) % 3], transform);
                 go.transform.localPosition = new Vector3(slab.x0 + (k + 0.5f) * w, slab.y, 0f);
                 go.transform.localScale = new Vector3(w / Tile, 1f, 1f);
                 tiles[key] = go;
             }
         }
-        Trim(tiles, x);
+        Trim(tiles, x, 12f);
     }
 
-    void Trim(Dictionary<long, GameObject> set, float x)
+    void Trim(Dictionary<long, GameObject> set, float x, float room)
     {
         spare.Clear();
         foreach (var kv in set)
         {
             float px = kv.Value.transform.localPosition.x;
-            if (px < x - Behind - 8f || px > x + Ahead + 12f) spare.Add(kv.Key);
+            if (px < x - Behind - room || px > x + Ahead + room) spare.Add(kv.Key);
         }
         foreach (long k in spare)
         {
@@ -199,22 +249,22 @@ public class World : MonoBehaviour
 
     void Backs(float x)
     {
-        for (int layer = 0; layer < 2; layer++)
+        for (int layer = 0; layer < 3; layer++)
         {
-            float step = layer == 0 ? 7.4f : 9.2f;
+            float step = layer == 0 ? 7.4f : layer == 1 ? 9.2f : 23f;
             for (int c = Mathf.FloorToInt((x - Behind) / step); c <= Mathf.CeilToInt((x + Ahead + 4f) / step); c++)
             {
                 long key = ((long)(layer + 1) << 32) | (uint)(c + 100000);
                 if (backs.ContainsKey(key)) continue;
                 float at = c * step;
                 int d = course.slabs[course.SlabAt(at, 0)].district, h = Mathf.Abs(c * 7919 + layer * 104729) % 97;
-                var go = Art.Get($"B{d}_{(((c + layer) & 1) == 0 ? "A" : "B")}", transform);
-                go.transform.localPosition = new Vector3(at + h % 5 * 0.25f, -7.2f + h % 4 * 0.8f, layer == 0 ? 9f + h % 3 * 1.6f : 20f + h % 4 * 1.5f);
+                var go = Art.Get(layer == 2 ? "Far" + d : $"B{d}_{"ABC"[(c * (layer + 1) + 3000 + layer) % 3]}", transform);
+                go.transform.localPosition = layer == 2 ? new Vector3(at, -5f, 36f) : new Vector3(at + h % 5 * 0.25f, -7.2f + h % 4 * 0.8f, layer == 0 ? 9f + h % 3 * 1.6f : 20f + h % 4 * 1.5f);
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 backs[key] = go;
             }
         }
-        Trim(backs, x);
+        Trim(backs, x, 28f);
     }
 
     void Items(float x, float speed)

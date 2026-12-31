@@ -25,7 +25,7 @@ public static class ParcelbotSetup
         palette.SetTexture("_EmissionMap", Tex("palette_glow"));
         palette.SetColor("_EmissionColor", Color.white * 0.55f);
         palette.EnableKeyword("_EMISSION");
-        palette.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        palette.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;
         Matte(palette);
         Matte(Mat("M_Flat", lit));
         Mat("M_Sky", Shader.Find("Parcelbot/Sky"));
